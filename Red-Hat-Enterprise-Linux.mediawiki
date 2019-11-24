@@ -1,0 +1,633 @@
+=Настройка установки ПО с диска=
+1. Создаём директорию - ''/root/distr''.
+
+2. Копируем iso-образ в директорию - ''/root/distr''.
+
+3. Монтируем образ методом loop в директорию - ''/media'':
+<pre>
+mount -o loop /root/distr/rhel-server-6.6-x86_64-dvd.iso /media
+</pre>
+4. Для автоматического монтирования добавляем инструкции в - ''/etc/fstab'':
+<pre>
+# RHEL DVD
+/root/distr/rhel-server-6.6-x86_64-dvd.iso      /media  iso9660 loop    0 0
+</pre>
+5. Добавляем файл с описанием локального репозитория:
+
+''/etc/yum.repos.d/rhel-dvd.repo'':
+
+'''Для Red Hat 6''':
+<pre>
+[rhel-dvd]
+name=Red Hat Enterprise Linux $releasever - $basearch - DVD
+baseurl=file:///media/Server
+enabled=1
+gpgcheck=1
+gpgkey=file:///media/RPM-GPG-KEY-redhat-release
+</pre>
+'''Для Red Hat 7''':
+<pre>
+[rhel-dvd]
+name=Red Hat Enterprise Linux $releasever - $basearch - DVD
+baseurl=file:///media
+enabled=1
+gpgcheck=1
+gpgkey=file:///media/RPM-GPG-KEY-redhat-release
+</pre>
+=Окраска приглашения командной строки=
+Для возможности окраски командной строки необходимо создать скрипт в ''/etc/profile.d''.
+
+''/etc/profile.d/prompt_color.sh'':
+<pre>
+if [ $USER = root ]; then
+        PS1='\[\033[1;31m\]\u@\h \[\033[1;34m\]\w\[\033[00m\]# '
+fi
+</pre>
+=Systemd=
+==Просмотр доступных сервисов==
+<pre>
+systemctl list-unit-files
+</pre>
+==Просмотр зависимостей для загрузки==
+<pre>
+systemctl list-dependencies zabbix-agent
+</pre>
+
+==Автозагрузка сервиса==
+<pre>
+systemctl enable zabbix-agent
+</pre>
+=Yum=
+==Настройка прокси-сервера==
+''/etc/yum.conf'':
+<pre>
+proxy=http://10.50.0.70:3128
+</pre>
+
+==Установка пакета==
+<pre>
+yum install <package>
+</pre>
+==Удаление пакета==
+<pre>
+yum remove <package>
+</pre>
+==Обновление пакета==
+<pre>
+yum update <package>
+</pre>
+==Список установленных пакетов==
+<pre>
+yum list installed
+</pre>
+==Просмотр истории транзакций==
+Например, нам необходимо посмотреть транзакции yum для Midnight Commander:
+<pre>
+yum history list mc
+</pre>
+<pre>
+Loaded plugins: product-id, subscription-manager
+This system is receiving updates from Red Hat Subscription Management.
+ID     | Login user               | Date and time    | Action(s)      | Altered
+-------------------------------------------------------------------------------
+    13 | root <root>              | 2014-05-06 23:28 | Install        |    1   
+     8 | root <root>              | 2014-05-06 12:30 | Erase          |    1   
+     5 | root <root>              | 2014-05-06 11:54 | Install        |    8   
+history list
+</pre>
+==Удаление пакета с зависимостями методом отмены транзакций==
+По предыдущему примеру выбираем нужную нам транзакцию, а именно ID транзакции и выполняем команду:
+<pre>
+yum history undo 5
+</pre>
+==К какому пакету принадлежит файл?==
+Например, к какому пакету принадлежит бинарный файл /usr/bin/scp:
+<pre>
+yum provides /usr/bin/scp
+</pre>
+<pre>
+openssh-clients-5.3p1-94.el6.i686 : An open source SSH client applications
+Repo        : installed
+Matched from:
+Other       : Provides-match: /usr/bin/scp
+</pre>
+=Сеть=
+==Добавление статических маршрутов в автозагрузку==
+/etc/sysconfig/network-scripts/route-ens192:
+ 10.130.1.2 via 10.50.11.152
+ 10.130.10.130 via 10.50.11.152
+==Bonding==
+===Проверка статуса===
+ cat /proc/net/bonding/bond0
+===Переключение интерфейса в режиме active-backup===
+ ifenslave -c bond0 eno2
+
+=Firewalld=
+==Создание нового сервиса==
+ firewall-cmd --permanent --new-service=hpsmh
+==Добавление нового сервиса в публичную зону==
+ firewall-cmd --permanent --zone=public --add-service=hpsmh
+==Добавление нового порта в публичную зону==
+ firewall-cmd --permanent --zone=public --add-port=80/tcp
+
+==Применение правил==
+ firewall-cmd --reload
+=SELinux=
+==Добавление и проверка доступных портов==
+===Проверка===
+<pre>
+semanage port -l | grep -w http_port_t
+</pre>
+===Добавление===
+<pre>
+semanage port -a -t http_port_t -p tcp 8085
+</pre>
+==Исключение httpd из политик SELinux==
+<pre>
+semanage permissive -a httpd_t
+</pre>
+==Исключение vsftpd из политик SELinux==
+<pre>
+semanage permissive -a ftpd_t
+</pre>
+
+==Добавление альтернативной директории httpd==
+<pre>
+chcon -Rt httpd_sys_content_t /storage/www
+</pre>
+
+==Исключение MySQL из политик SELinux==
+<pre>
+semanage permissive -a mysqld_t
+</pre>
+==audit2allow==
+1. Запускаем следующую команду, в качестве аргумента указываем имя модуля:
+<pre>
+audit2allow -a -M vsftpd
+</pre>
+2. Выполняем необходимое действие.
+
+3. Устанавливаем модуль:
+<pre>
+semodule -i vsftpd.pp
+</pre>
+
+=Добавление SWAP=
+1. Создаём папку ''/var/swap'':
+<pre>
+mkdir /var/swap
+</pre>
+2. Создаём файл ''/var/swap/swap1'', например, объёмом 8 Гб:
+<pre>
+dd if=/dev/zero of=/var/swap/swap1 bs=1024M count=8
+</pre>
+3. Размечаем файл:
+<pre>
+mkswap /var/swap/swap1
+Setting up swapspace version 1, size = 8388604 KiB
+no label, UUID=a149b759-5ea3-42fa-8161-716d46aadc08
+</pre>
+4. Добавляем данные о новом файле в ''/etc/fstab'':
+<pre>
+/var/swap/swap1                      swap                    swap    defaults        0 0
+</pre>
+5. Изменяем права на swap-файл:
+ chmod 600 /var/swap/swap1
+6. Подключаем swap:
+<pre>
+swapon -a
+</pre>
+
+=Установка пакетов для совместимости с 32-битным ПО=
+<pre>
+yum install glibc.i686 libstdc++.i686
+</pre>
+=Сканирование новых LUN для HBA=
+<pre>
+echo "1" > /sys/class/fc_host/host0/issue_lip
+echo "1" > /sys/class/fc_host/host1/issue_lip
+</pre>
+<pre>
+service multipathd reload
+</pre>
+Далее создаём раздел с помощью fdisk.
+
+Для того, чтобы новый раздел был просканирован ядром и был виден как устройство, запускаем команду:
+<pre>
+partprobe /dev/mapper/mpath5
+</pre>
+Создаём файловую систему с помощью утилит mkfs.
+=Расширение раздела СХД с multipath=
+1. Сканируем каждое устройство по очереди:
+<pre>
+echo 1 > /sys/block/sdi/device/rescan
+</pre>
+<pre>
+echo 1 > /sys/block/sdn/device/rescan
+</pre>
+<pre>
+echo 1 > /sys/block/sds/device/rescan
+</pre>
+<pre>
+echo 1 > /sys/block/sdx/device/rescan
+</pre>
+2. Расширяем устройство в multipath:
+<pre>
+multipathd -k"resize map mpathk"
+</pre>
+
+=Включение debug для HBA Qlogic=
+<pre>
+chmod u+w /sys/module/qla2xxx/parameters/ql2xextended_error_logging
+echo "1" > /sys/module/qla2xxx/parameters/ql2xextended_error_logging
+</pre>
+Для увеличения уровня логирования для SCSI:
+<pre>
+sysctl -w dev.scsi.logging_level=0x1003
+</pre>
+=Parted=
+1. Создание таблицы GPT:
+<pre>
+mktable gpt
+</pre>
+2. Создание раздела:
+<pre>
+mkpart STORH ext4 0% 100%
+</pre>
+3. LVM-раздел:
+<pre>
+set 1 lvm on
+</pre>
+==Бэкапирование таблицы разделов==
+<pre>
+sgdisk --backup=backup_table /dev/mapper/mpaths
+</pre>
+==Восстановление таблицы разделов==
+<pre>
+sgdisk --load-backup=backup_table /dev/mapper/mpaths
+</pre>
+=Fdisk=
+==Бэкапирование таблицы разделов==
+<pre>
+sfdisk -d /dev/sda > part_table
+</pre>
+
+==Восстановление таблицы разделов==
+<pre>
+sfdisk /dev/sda < part_table
+</pre>
+=Отключение проверки файловой системы через tune2fs=
+<pre>
+tune2fs -i 0 /dev/mapper/mpathgp1
+</pre>
+<pre>
+tune2fs -c -1 /dev/mapper/mpathgp1
+</pre>
+=Kerberos=
+==Создание keytab-файла==
+<pre>
+ktpass -princ HTTP/ren-mskedo01.mos.renins.com@MOS.RENINS.COM -mapuser cdpkrblinux -pass s6AGKujB -out C:\temp\krb5.keytab -ptype KRB5_NT_PRINCIPAL
+</pre>
+=Регистрация системы=
+==RHN Classic==
+1. Настраиваем прокси-сервер, добавляем в файл - ''/etc/sysconfig/rhn/up2date'' следующие строки:
+<pre>
+enableProxy=1
+httpProxy=10.50.0.70:3128
+</pre>
+2. Регистрируем систему следуя инструкциям:
+<pre>
+rhn_register
+</pre>
+==Subscription manager==
+1. Настраиваем прокси-сервер.
+''/etc/rhsm/rhsm.conf'':
+<pre>
+proxy_hostname = 10.50.0.70
+proxy_port = 3128
+</pre>
+2. Запускаем команду для регистрации системы:
+<pre>
+subscription-manager register --username <username> --password <password> --auto-attach
+</pre>
+=Удаление PowerPath=
+1. Бэкапируем директорию /boot
+
+2. Бэкапируем директорию ''/lib/modules/2.6.18-194.el5/powerpath''
+
+3. Размонтируем ресурс
+
+4. Останавливаем PowerPath:
+<pre>
+/etc/init.d/PowerPath stop
+</pre>
+5. Меняем название скрипта запуска:
+<pre>
+mv /etc/init.d/PowerPath /etc/init.d/powerpath
+</pre>
+и делаем его невыполняемым:
+<pre>
+chmod -x /etc/init.d/powerpath
+</pre>
+6. Удаляем директорию ''/lib/modules/2.6.18-194.el5/powerpath'':
+<pre>
+rm -rf /lib/modules/2.6.18-194.el5/powerpath
+</pre>
+7. Генерируем новый initrd-образ:
+<pre>
+mkinitrd -f -v /boot/initrd-2.6.18-194.el5.img $(uname -r)
+</pre>
+8. Перезагружаем сервер:
+<pre>
+reboot
+</pre>
+=Известные проблемы=
+==Недоступность hp-snmp-agents==
+Периодически hp-snmp-agents становятся недоступными по snmp, в связи с потерей связи с сетевыми интерфейсами.
+===Решение===
+Перезагрузка раз в час hp-snmp-agents.
+
+''/etc/cron.hourly/0hp-snmp-agents'':
+
+'''RHEL 6'''
+<pre>
+#!/bin/bash
+
+service hp-snmp-agents restart
+
+exit 0
+</pre>
+'''RHEL 7'''
+<pre>
+#!/bin/bash
+
+systemctl restart hp-snmp-agents.service
+
+exit 0
+</pre>
+<pre>
+chmod +x /etc/cron.hourly/0hp-snmp-agents
+</pre>
+=Проверка IMAP=
+<pre>
+biker@ws-khitral:~/scripts > telnet buddy.mos.renins.com imap2
+Trying 10.81.25.9...
+Connected to buddy.mos.renins.com.
+Escape character is '^]'.
+* OK [CAPABILITY IMAP4rev1 LITERAL+ SASL-IR LOGIN-REFERRALS ID ENABLE IDLE STARTTLS AUTH=PLAIN] Dovecot ready.
+a1 LOGIN test test
+a1 OK [CAPABILITY IMAP4rev1 LITERAL+ SASL-IR LOGIN-REFERRALS ID ENABLE IDLE SORT SORT=DISPLAY THREAD=REFERENCES THREAD=REFS MULTIAPPEND UNSELECT CHILDREN NAMESPACE UIDPLUS LIST-EXTENDED I18NLEVEL=1 CONDSTORE QRESYNC ESEARCH ESORT SEARCHRES WITHIN CONTEXT=SEARCH LIST-STATUS] Logged in
+a2 LIST "" "*"
+* LIST (\NoInferiors \UnMarked) "/" "INBOX"
+a2 OK List completed.
+a3 EXAMINE INBOX
+* FLAGS (\Answered \Flagged \Deleted \Seen \Draft)
+* OK [PERMANENTFLAGS ()] Read-only mailbox.
+* 1 EXISTS
+* 1 RECENT
+* OK [UNSEEN 1] First unseen.
+* OK [UIDVALIDITY 1475487603] UIDs valid
+* OK [UIDNEXT 2] Predicted next UID
+* OK [HIGHESTMODSEQ 1] Highest
+a3 OK [READ-ONLY] Select completed.
+^Ca4 FETCH 1 BODY[]
+
+ BAD Error in IMAP command : Unknown command.
+
+* BAD Error in IMAP command : Unknown command.
+a4 FETCH 1 BODY[]
+* 1 FETCH (BODY[] {353}
+Return-Path: <akhitrov@renins.com>
+X-Original-To: test@renins.com
+Delivered-To: test@renins.com
+Received: from renins.com (unknown [10.51.30.27])
+        by buddy.mos.renins.com (Postfix) with ESMTP id EFA34480924
+        for <test@renins.com>; Mon,  3 Oct 2016 11:48:46 +0300 (MSK)
+From: <akhitrov@renins.com>
+To: <test@renins.com>
+Subject: Hello!
+
+Hello
+)
+a4 OK Fetch completed.
+a5 LOGOUT
+* BYE Logging out
+a5 OK Logout completed.
+Connection closed by foreign host.
+</pre>
+=Установка CentOS 7 на сервер HP Proliant DL 360 G5=
+1. При утсановке с DVD необходимо нажать Tab и в параметрах ядра, в конце строки добавить:
+ hpsa.hpsa_allow_any=1
+2. При загрузке ОС добавляем в параметры ядра эту же строчку в конце строки и загружаемся в ОС.
+
+3. В файл /etc/sysconfig/grub добавляем эту же строчку в конец переменной GRUB_CMDLINE_LINUX.
+
+4. Обновляем конфигурационный файл grub:
+ grub2-mkconfig -o /boot/grub2/grub.cfg
+=Виртуализация RHEL 3=
+1. Правим файлы /etc/mtab и /etc/fstab
+
+2. Исправляем boot-устройство в /etc/sysconfig/grub:
+ boot=/dev/sda
+3. Перезаписываем grub на загрузочное устройство:
+ grub-install /dev/sda
+4. Перепрописываем модули для загрузки, диск и сеть:
+
+/etc/modules.conf:
+<pre>
+#alias eth0 tg3
+alias eth0 pcnet32
+alias scsi_hostadapter mptbase
+alias scsi_hostadapter1 mptscsih
+</pre>
+Пересоздаём initrd:
+ mkinitrd -f -v /boot/initrd-2.4.21-27.ELsmp.img 2.4.21-27.ELsmp
+
+ mkinitrd -f -v /boot/initrd-2.4.21-27.EL.img 2.4.21-27.EL
+5. Перезагружаемся:
+ reboot
+=Сканирование новых SCSI устройств RHEL3=
+ echo "scsi scan-new-devices" > /proc/scsi/scsi
+
+=Настройка FCoE=
+1. Устанавливаем пакеты:
+ yum install fcoe-utils
+2. Находим интерфейсы, которые участвуют в FCoE:
+ dmesg|grep CNIC
+
+ bnx2x 0000:06:00.2: eth2: Added CNIC device
+ bnx2x 0000:06:00.3: eth3: Added CNIC device
+3. Для каждого интерфейса создаём свой конфигурационный файл в /etc/fcoe:
+ cp /etc/fcoe/cfg-ethx /etc/fcoe/cfg-eth2
+
+ cp /etc/fcoe/cfg-ethx /etc/fcoe/cfg-eth3
+4. В каждом файле необходимо указать опцию:
+ DCB_REQUIRED="no"
+5. Запускаем сервисы:
+ service lldpad start
+
+ ervice fcoe start
+6. Запускаем соответствующие сетевые интерфейсы:
+ ifconfig eth2 up
+
+ ifconfig eth3 up
+Для автоматического запуска интерфейсов во время загрузки системы в файлы:
+
+/etc/sysconfig/network-scripts/ifcfg-eth2 и /etc/sysconfig/network-scripts/ifcfg-eth3 добавляем следующее:
+ ONBOOT=yes
+ BOOTPROTO=none
+7. Проверяем доступность fc-интерфейсов:
+ fcoeadm -i
+<pre>
+Description:      BCM57840 NetXtreme II 10/20-Gigabit Ethernet
+    Revision:         11
+    Manufacturer:     Broadcom Corporation
+    Serial Number:    ECB1D79ED0F0
+    Driver:           bnx2x 1.712.30-0
+    Number of Ports:  1
+
+        Symbolic Name:     bnx2fc (QLogic BCM57840) v2.9.6 over eth2
+        OS Device Name:    host2
+        Node Name:         0x2000ECB1D79ED0F1
+        Port Name:         0x1000ECB1D79ED0F1
+        FabricName:        0x0000000000000000
+        Speed:             Unknown
+        Supported Speed:   1 Gbit, 10 Gbit
+        MaxFrameSize:      2048
+        FC-ID (Port ID):   0x000000
+        State:             Linkdown
+
+        Symbolic Name:     bnx2fc (QLogic BCM57840) v2.9.6 over eth3
+        OS Device Name:    host3
+        Node Name:         0x2000ECB1D79ED0F9
+        Port Name:         0x1000ECB1D79ED0F9
+        FabricName:        0x0000000000000000
+        Speed:             Unknown
+        Supported Speed:   1 Gbit, 10 Gbit
+        MaxFrameSize:      2048
+        FC-ID (Port ID):   0x000000
+        State:             Linkdown
+</pre>
+
+=Восстановление сервера на примере DL585 G2=
+Проблема: после сброса BIOS через Restore Default Settings/Erase Boot Disk сервер не загружается и не показывает видео.
+
+Решение:
+==Восстановление BIOS==
+1. На джампере System Maintenance включаем переключатели - 1, 5, 6.
+Данная процедура должна позволить загрузить сервер с резервного BIOS.
+
+2. Включаем сервер и ждём звуковых сигналов.
+
+3. После, выключаем сервер и возвращаем джампер в исходное положение.
+
+4. Загружаем сервер.
+==Восстановление разделов ОС==
+1. Загружаемся в режиме Rescue Mode с любого носителя.
+
+2. Создаём раздел максимального размера в fdisk.
+
+3. Далее, командой:
+ dumpe2fs /dev/cciss/c0d0p1|grep "Block \(count\|size\)"
+
+ Block count:              131072
+ Block size:               4096
+4. Вычисляем количество байт для первого раздела:
+ 131072 * 4096 = 536870912
+5. Для fdisk намнеобходимо знать количество Килобайт:
+ 536870912 / 1024 = 524288
+6. Создаём раздел размером 524288 Кб и переходим ко второму разделу.
+
+Если далее следует раздел LVM, то можно создать второй раздел максимального размера.
+
+7. Далее необходимо воспользоваться операцией восстановления загрузчика.
+=Удаление неиспользуемой shared memory=
+1. Проверяем кто использует память:
+ ipcs -m
+2. Удаляем неиспользуемые сегменты по shmid:
+ ipcrm shm 34045956
+=Настройка IPSec-туннеля=
+Настройку будем проводить на базе StrongSwan и CentOS 7.
+
+1. Устанавливаем epel-репозиторий.
+
+2. Устанавливаем StrongSwan:
+ yum install strongswan
+3. В файле конфигурации /etc/strongswan/ipsec.conf прописываем следующее:
+<pre>
+# Innoseti
+conn innoseti
+     authby=secret
+     auto=start
+     esp=aes256-sha1!
+     ike=aes256-sha1-modp1536!
+     ikelifetime=86400
+     lifetime=900
+     keyexchange=ikev1
+     forceencaps=yes
+     lefthostaccess=yes
+     leftfirewall=yes
+     rightfirewall=yes
+     leftid=194.190.22.106
+     leftsourceip=192.168.1.30
+     right=93.158.194.4
+     rightid=93.158.194.4
+     leftsubnet=192.168.1.30/32
+     rightsubnet=10.100.0.3/32
+</pre>
+4. В файле с паролями /etc/strongswan/ipsec.secrets:
+ # Innoseti
+ 93.158.194.4 : PSK pass
+5. Добавляем приложение strongswan в автозагрузку:
+ systemctl enable strongswan
+6. Запускаем туннель:
+ systemctl start strongswan
+7. Для отслеживания статуса используем следующие команды:
+ swanctl -l
+
+ swanctl -S
+=Перенос раздела через зеркалирование=
+==Начальные условия==
+*Имя группы разделов - vg_tst
+*Имя логического раздела - lvol0
+*Исходный физический раздел - /dev/mapper/mpathah
+*Целевой физический раздел - /dev/mapper/mpathai
+1. Создаём целевой физический раздел:
+ pvcreate /dev/mapper/mpathai
+Если логический раздел, который необходимо зазеркалировать занимает весь текущий физический раздел, то размер целевого раздела должен быть как минимум на один екстент больше.
+
+2. Расширяем группу логических разделов на целевой физический раздел:
+ vgextend vg_tst /dev/mapper/mpathai
+3. Конвертируем текущий логический раздел lvol0 в mirror:
+ lvconvert -b -m1 vg_tst/lvol0
+Данная команда конвертирует логический раздел на свободный физический раздел в группе, чтобы указать, на какой раздел необходима конвертация, нужно указать этот раздел ещё одним аргументом:
+ lvconvert -b -m1 vg_tst/lvol0 /dev/mapper/mpathai
+4. Для отслеживания статуса синхронизации можно использовать команду:
+ lvs -a -o name,copy_percent,devices vg_tst
+<pre>
+  LV               Cpy%Sync Devices                            
+  lvol0            7.23     lvol0_mimage_0(0),lvol0_mimage_1(0)
+  [lvol0_mimage_0]          /dev/mapper/mpathah(0)             
+  [lvol0_mimage_1]          /dev/mapper/mpathai(0)             
+  [lvol0_mlog]              /dev/mapper/mpathai(2559) 
+</pre>
+5. После того, как синхронизация логического раздела будет завершена(100%), необходимо конвертировать раздел обратно в линейный, но с удалением копии с исходного физического раздела(/dev/mapper/mpathah):
+ lvconvert -m0 vg_tst/lvol0 /dev/mapper/mpathah
+6. Удаляем группу логических разделов с исходного физического:
+ vgreduce vg_tst /dev/mapper/mpathah
+7. Удаляем исходный физический раздел:
+ pvremove /dev/mapper/mpathah
+==Отмена зеркалирования==
+Конвертируем раздел обратно в stripe с указанием целевого раздела(/dev/mapper/mpathai):
+ lvconvert -m0 vg_tst/lvol0 /dev/mapper/mpathai
+
+=Добавление CA-сертификатов в систему=
+1. Копируем сертификат в:
+ /etc/pki/ca-trust/source/anchors/
+2. Выполняем команду:
+ update-ca-trust
+=Добавление локали на примере CP1251=
+1. Добавляем локаль командой:
+ sudo localedef -c -i ru_RU -f CP1251 ru_RU.CP1251
+2. Проверяем добавлена ли требуемая локаль:
+ locale -a | grep ru_RU
