@@ -1,0 +1,237 @@
+=Установка=
+При установке выбираем:
+Язык - English
+Клавиатура - us
+==Дисковая подсистема==
+* Разбиение на разделы осуществляем автоматически, за исключением отдельных случаев, когда необходимо отдельно вынести разделы /usr, /var, /opt или когда нет необходимости выносить раздел /home на отдельный раздел.
+* Также, предпочтительно использовать LVM для более гибкого управления разделами.
+* Файловая система должна быть ext4 для Red Hat 6 и JFS для Red Hat 7.
+* Объем swap-памяти должен быть определён автоматически. При необходимости swap-память добавляется вручную с помощью файлов на уже установленной системе.
+==Дата и время==
+* Для времени используем UTC.
+* Выбираем часовой пояс нашего региона или региона где находится сервер.
+* В качстве ntp-серверов указываем: 10.50.0.43 и 10.50.0.44.
+
+==Программное обеспечение==
+При установке выбираем - '''Минимальную установку'''.
+==Пароль по умолчанию==
+Задаём пароль по-умолчанию для пользователя root.
+
+=Настройка=
+==Доступ по SSH==
+Доступ к серверу по-умолчанию будем осуществлять по ключам. Ниже описано предоставление доступа для пользователя ''root''.
+
+1. Создаём директорию - ''~/.ssh'':
+<pre>
+mkdir ~/.ssh
+</pre>
+2. Копируем или правим файл - ''~/.ssh/authorized_keys'':
+<pre>
+vi ~/.ssh/authorized_keys
+</pre>
+3. Изменяем права на файл и директорию соответствующим образом:
+<pre>
+chmod 700 ~/.ssh
+</pre>
+<pre>
+chmod 400 ~/.ssh/authorized_keys
+</pre>
+4. Восстанавливаем заданный контекст безопасности SELinux, рекурсивно, для директории - ''~/.ssh'':
+<pre>
+restorecon -R ~/.ssh
+</pre>
+
+==Установка программного обеспечения==
+===Настройка установки с внутреннего репозитория===
+1. Создаём файл репозитория со следующим содержимым:
+
+''/etc/yum.repos.d/infr-b.repo'':
+====Для RHEL 5/6====
+<pre>
+[infr-b]
+name=Red Hat Enterprise Linux $releasever - $basearch - DVD
+baseurl=http://yum.mos.renins.com/$releasever/Server
+enabled=1
+gpgcheck=1
+gpgkey=http://yum.mos.renins.com/$releasever/RPM-GPG-KEY-redhat-release
+</pre>
+
+====Для RHEL 7====
+<pre>
+[infr-b]
+name=Red Hat Enterprise Linux $releasever - $basearch - DVD
+baseurl=http://yum.mos.renins.com/$releasever
+enabled=1
+gpgcheck=1
+gpgkey=http://yum.mos.renins.com/$releasever/RPM-GPG-KEY-redhat-release
+</pre>
+Для обращения к конкретной версии RHEL в URL, вместо переменной ''$releasever'' указываем конкретную версию ОС, например:
+
+''/etc/yum.repos.d/infr-b.repo'':
+<pre>
+[infr-b]
+name=Red Hat Enterprise Linux $releasever - $basearch - DVD
+baseurl=http://yum.mos.renins.com/6.5/Server
+enabled=1
+gpgcheck=1
+gpgkey=http://yum.mos.renins.com/6.5/RPM-GPG-KEY-redhat-release
+</pre>
+
+===Устанавливаем базовое ПО===
+'''Для Red Hat 6''':
+<pre>
+yum install telnet mc vim-enhanced mailx bind-utils rsync wget ntpdate tcpdump man openssh-clients pciutils xorg-x11-xauth xorg-x11-apps ftp redhat-lsb-core unzip deltarpm nfs-utils device-mapper-multipath sg3_utils lsof sysstat ca-certificates
+</pre>
+'''Для Red Hat 7''':
+<pre>
+yum install telnet mc vim-enhanced mailx bind-utils rsync wget ntpdate tcpdump man openssh-clients pciutils xorg-x11-xauth xorg-x11-apps ftp redhat-lsb-core unzip deltarpm nfs-utils device-mapper-multipath sg3_utils lsof net-tools chrony sysstat ca-certificates
+</pre>
+
+==Сеть==
+1. В файле - '''W:\IT\Devices\IP Adresses.xls''', исходя из наших требований, находим свободный ip.
+===Одиночный интерфейс===
+2. Для конфигурации одного интерфейса прописываем сетевые настройки в файл - ''/etc/sysconfig/network-scripts/ifcfg-eth0'':
+<pre>
+DEVICE=eth0
+HWADDR=00:14:38:4F:EC:36
+TYPE=Ethernet
+UUID=4b734e2f-0965-4b8f-9b69-71bcb3844d5e
+ONBOOT=yes
+NM_CONTROLLED=no
+BOOTPROTO=none
+IPADDR=10.50.11.68
+NETMASK=255.255.0.0
+GATEWAY=10.50.0.254
+DNS1=10.50.0.1
+DNS2=10.50.0.43
+DOMAIN=mos.renins.com
+</pre>
+===Bonding===
+Использование bonding необходимо при установке операционной системы на blade-сервера.
+
+2. Сетевые параметры прописываем в файл - ''/etc/sysconfig/network-scripts/ifcfg-bond0'':
+<pre>
+DEVICE=bond0
+IPADDR=10.50.11.90
+NETMASK=255.255.0.0
+GATEWAY=10.50.0.254
+DNS1=10.50.0.1
+DNS2=10.50.0.44
+DOMAIN=mos.renins.com
+ONBOOT=yes
+BOOTPROTO=none
+USERCTL=no
+NM_CONTROLLED=no
+BONDING_OPTS="mode=1 miimon=100"
+</pre>
+* Прописываем настройки для первого интерфейса в файле - ''/etc/sysconfig/network-scripts/ifcfg-eth0'':
+<pre>
+DEVICE=eth0
+BOOTPROTO=none
+ONBOOT=yes
+MASTER=bond0
+SLAVE=yes
+USERCTL=no
+NM_CONTROLLED=no
+</pre>
+* Прописываем настройки для второго интерфейса в файле - ''/etc/sysconfig/network-scripts/ifcfg-eth1'':
+<pre>
+DEVICE=eth1
+BOOTPROTO=none
+ONBOOT=yes
+MASTER=bond0
+SLAVE=yes
+USERCTL=no
+NM_CONTROLLED=no
+</pre>
+3. Указываем имя хоста в файле - ''/etc/sysconfig/network'':
+<pre>
+. . .
+HOSTNAME=linux-test-a02.mos.renins.com
+. . .
+</pre>
+Для RHEL 7 имя хоста указываем в ''/etc/hostname'':
+<pre>
+hostname.domain.com
+</pre>
+
+4. Перезагружаем сервис сети:
+<pre>
+service network restart
+</pre>
+
+==Дата и время==
+===Red Hat 6===
+В Red Hat 6 будем использовать утилиту ntpdate через скрипт.
+
+1. Создаём файл ''/etc/cron.hourly/ntpdate'' со следующим содержимым:
+<pre>
+#!/bin/sh
+
+NTP_SERVERS_LIST="10.50.0.43 10.50.0.44"
+
+ntpdate -u $NTP_SERVERS_LIST > /dev/null
+
+exit 0
+</pre>
+2. Выдаём права на исполнение:
+<pre>
+chmod +x /etc/cron.hourly/ntpdate
+</pre>
+3. Для текущего обновления времени запускаем:
+<pre>
+/etc/cron.hourly/ntpdate
+</pre>
+
+===Red Hat 7===
+В Red Hat 7 используем утилиту chrony.
+
+1. В файл ''/etc/chrony.conf'' добавляем наши ntp-сервера:
+<pre>
+server 10.50.0.43 iburst
+server 10.50.0.44 iburst
+</pre>
+2. Перезапускаем сервис:
+<pre>
+systemctl restart  chronyd
+</pre>
+==Выключение iptables для среды разработки и тестирования==
+===RHEL 6===
+1. Останавливаем службу:
+<pre>
+service iptables stop
+</pre>
+2. Выключаем автозагрузку:
+<pre>
+chkconfig iptables off
+</pre>
+===RHEL 7===
+1. Останавливаем службу:
+<pre>
+systemctl stop firewalld
+</pre>
+2. Выключаем автозагрузку:
+<pre>
+systemctl disable firewalld
+</pre>
+
+==Выключение SELinux для среды разработки и тестирования==
+1. Останавливаем службу:
+<pre>
+setenforce 0
+</pre>
+2. Выключаем автозагрузку: в файле ''/etc/sysconfig/selinux'' меняем следующую строчку на:
+<pre>
+SELINUX=permissive
+</pre>
+==Обновление системы==
+После успешной регистрации системы запускаем следующую команду для обновления:
+<pre>
+yum update
+</pre>
+==[[Установка Zabbix-агента]]==
+==[[Установка HP SNMP-agents]]==
+==[[Установка Simpana-агента]]==
+==[[Настройка серверов для Sybase]]==
+
+==[[Установка VMWare Tools(если требуется)]]==
