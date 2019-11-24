@@ -1,0 +1,112 @@
+=Установка необходимых пакетов=
+==Настройка apt==
+/etc/apt/apt.conf.d/99my:
+ APT::Install-Recommends "0";
+ APT::Install-Suggests "0";
+Настройка прокси:
+ Acquire::http::Proxy "http://infr-b:3128";
+ Acquire::https::Proxy "http://infr-b:3128";
+/etc/apt/sources.list:
+ deb http://deb.debian.org/debian stretch main
+ deb http://deb.debian.org/debian stretch-updates main
+ deb http://security.debian.org stretch/updates main
+ #deb http://ftp.debian.org/debian stretch-backports main
+
+==На физическую машину==
+ apt-get install rsyslog cron exim4 libterm-readline-perl-perl dialog wget curl rsync mc vim resolvconf ntpdate man unzip openssh-server ca-certificates net-tools ethtool sysstat lsb-release lsof dnsutils apt-transport-https mailutils
+
+==На виртуальную машину==
+ apt-get install rsyslog cron exim4 libterm-readline-perl-perl dialog wget curl rsync mc vim man unzip openssh-server ca-certificates net-tools ethtool sysstat lsb-release lsof dnsutils apt-transport-https mailutils
+
+=Настройка сети=
+<pre>
+auto eth0
+iface eth0 inet static
+        address 192.168.250.18
+        netmask 255.255.255.0
+        gateway 192.168.250.1
+        #dns-nameservers 192.168.250.5 192.168.150.5 192.168.250.6 192.168.150.6 #DMZ
+        dns-nameservers 10.0.10.101                                                                                                                                    
+        dns-search msk.absolutbank.ru
+</pre>
+==Bonding==
+[[Debian Bonding]]
+=Синхронизация времени=
+/etc/cron.hourly/ntpdate:
+<pre>
+#!/bin/sh
+ntpdate -u 10.255.255.5 10.255.255.6 10.255.255.7 10.255.255.8 > /dev/null
+</pre>
+<pre>
+chmod +x /etc/cron.hourly/ntpdate
+</pre>
+=Настройка VIM=
+/etc/vim/vimrc:
+ syntax on
+<pre>
+" Uncomment the following to have Vim jump to the last position when
+" reopening a file
+if has("autocmd")
+  au BufReadPost * if line("'\"") > 1 && line("'\"") <= line("$") | exe "normal! g'\"" | endif
+endif
+</pre>
+=Подсветка приветствия командной строки=
+==root==
+~/.bashrc:
+===Крсный===
+<pre>PS1='${debian_chroot:+($debian_chroot)}\[\033[01;31m\]\u@\h\[\033[00m\]:\[\033[01;34m\]\w\[\033[00m\]\$ '</pre>
+===Оранжевый===
+<pre>PS1='${debian_chroot:+($debian_chroot)}\[\033[0;33m\]\u@\h\[\033[00m\]:\[\033[01;34m\]\w\[\033[00m\]\$ '</pre>
+===Зелёный===
+<pre>PS1='${debian_chroot:+($debian_chroot)}\[\033[0;32m\]\u@\h\[\033[00m\]:\[\033[01;34m\]\w\[\033[00m\]\$ '</pre>
+==Обычный пользователь==
+Создаём общий для всех файл (skeleton):
+
+/etc/skel/.profile:
+ TERM="xterm-color"
+/etc/skel/.bashrc:
+ PS1='${debian_chroot:+($debian_chroot)}\[\033[0;32m\]\u@\h\[\033[00m\]:\[\033[01;34m\]\w\[\033[00m\]\$ '
+
+=Пользователи=
+#Меняем пароль пользователя root
+ passwd
+#Добавляем обычного пользователя, пример:
+ useradd -m biker
+
+ chsh biker
+ /bin/bash
+
+ passwd biker
+
+=Настройка SSH=
+ cd ~
+
+ mkdir .ssh
+
+ vim .ssh/authorized_keys
+<pre>
+ssh-rsa AAAAB3NzaC1yc2EAAAABIwAAAQEAs/kMhooGegZeJjLBaT8BDggFzDHroI7IotjPKLvD06AyG8n8OPh9ZQ5TDwLU1//3Oj5qieYWvX0MSPREYPflmDsOBbvi191murdjcccFYn2pymvmRVmu/DkPKMW4FLkJg+zWq0FBHFtUfvKCHxZOobGKRmGJdJ7S3HHwnzPZIoNC2auS5jOc6Hxj2l2d23DSA/zBpenxBkqpNPQT4/woaaMHhRph9EIiHey14CRXSfHUnmfFybYStH64wsxI+OPFNIICX4mmnZw6AQUa5bKsfvzMw+Flu8r8ocuFNG8RHb0BLiL39E3QeacTLAhEDIgM5+hJYsGXXiqL4lS/wO11uQ== TOSHIBA-TOSH XShell
+ssh-rsa AAAAB3NzaC1yc2EAAAADAQABAAABAQC9KI4Vr3zzCuFieuicaS0EXvA7KSocBZA9wutrJGAt4BKnsV3wUP/4JKeG/bI4sI/J8DwZpcO8pmhuk+m2hZ562+ouTKGjK9Dpqk/MhRZPihYwDa4gye6lRTnSCLmn0oC7jN5ptQjUed3Igxe5zMxzMUTrD0gIuSIkBIJQ1Oz8WyuYFl1WxmUJlrG9wx7nKVc/nfT36MbSbfeJtLOtSYp6/xgacdwasjysyYA5Hzy9Q/R7QYi07U5z4fTAM7W3bIzCGqhZnJOReYk1uda/UviAUDBg9S3QkuyWVXvqI9Ti4YU1q96+Y25Ah0iSOYW9d3TXU+4uA+kZdBmFKFCVgyPF biker@notik
+ssh-rsa AAAAB3NzaC1yc2EAAAADAQABAAABAQDK3FzoGQ0KULZyFk71eMb5GGjHc6hA3UEpPShzWv7Xth7KIXYWwnMBPi6yTNVhjOj0WVJanBx0IShW4h1/jrzXN/I2jwYQXVvuOh+/xHp6v5lASAHi4BDX9wL7gqA1YSUNtbAz1VNIWujlH1nDB1ebVJQpUPjgrixc3pkW25AJWUWHLBZCyXTTPOCpofKyiTo+sTqNxxF0tUmOaTIsDy2QuRgk/jqYady3jnZtVXUqu5MWnIO3YlgKbLaVO++TVftvVKVySMSj+xsBrsbg2CjZ6CadN6H8F5ifIPxvs4xzzopAXEc+kxO3Z31tOrMyqGKnud7fd0OXX5J3FJpbeCT/ khitral@vm-khitral.mos.renins.com
+</pre>
+ chmod 600 .ssh/authorized_keys
+
+ chmod 700 .ssh
+=Настройка MTA=
+/etc/exim4/update-exim4.conf.conf:
+<pre>
+dc_eximconfig_configtype='internet'
+dc_other_hostnames='www.summeronsnow.ru'
+dc_local_interfaces='127.0.0.1 ; ::1'
+dc_readhost=''
+dc_relay_domains=''
+dc_minimaldns='false'
+dc_relay_nets=''
+dc_smarthost=''
+CFILEMODE='644'
+dc_use_split_config='false'
+dc_hide_mailname=''
+dc_mailname_in_oh='true'
+dc_localdelivery='mail_spool'
+</pre>
+ dpkg-reconfigure exim4-config
