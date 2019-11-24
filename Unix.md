@@ -1,1 +1,1 @@
-# Основная страница
+[RHEL](https://github.com/khitrov-aleksandr/unix/wiki/Red-Hat-Enterprise-Linux)
